@@ -9,6 +9,7 @@ import {
   resizePostprocessing,
 } from '../three/postprocessing'
 import { renderInterLayerEdges } from './edge'
+import { encodeTiff } from './tiff'
 
 // v2 global raycaster (config/global_variables.js). Reused each frame.
 const RAYCASTER = new THREE.Raycaster()
@@ -97,12 +98,16 @@ export function setRendererColor(hexColor: string): void {
 // Publication image export: render the scene into an offscreen renderer with
 // an orthographic frustum fitted to the visible layers/nodes, at a fixed
 // long-edge resolution, composite the visible DOM-overlay labels on top,
-// then download as PNG.
+// then download as PNG, or as a 300 dpi TIFF for journals that want one.
 const EXPORT_LONG_EDGE = 4096 // safe max renderbuffer size on all GPUs
+const TIFF_DPI = 300
 
 // `longEdge` > 4096 (print/poster sizes) is capped at what this GPU's
 // renderbuffers allow.
-export function exportSceneImage(longEdge = EXPORT_LONG_EDGE): boolean {
+export function exportSceneImage(
+  longEdge = EXPORT_LONG_EDGE,
+  format: 'png' | 'tiff' = 'png'
+): boolean {
   if (!ctx.scene?.exists() || !ctx.renderer || !ctx.camera) return false
 
   ctx.scene.THREE_Object.updateMatrixWorld(true)
@@ -171,24 +176,42 @@ export function exportSceneImage(longEdge = EXPORT_LONG_EDGE): boolean {
   const out = document.createElement('canvas')
   out.width = renderer.domElement.width
   out.height = renderer.domElement.height
-  const g = out.getContext('2d')
+  // the TIFF is read back from this canvas, a band of rows at a time
+  const g = out.getContext('2d', { willReadFrequently: format === 'tiff' })
   if (!g) return false
   g.drawImage(renderer.domElement, 0, 0)
   drawExportLabels(g, camera, scale)
 
+  if (format === 'tiff') {
+    renderer.dispose()
+    renderer.forceContextLoss()
+    // Browsers cannot encode TIFF, so it is written here (actions/tiff.ts).
+    // The clear colour is opaque, so the image is RGB with no alpha channel.
+    const { width, height } = out
+    const tif = encodeTiff(
+      width,
+      height,
+      (y, n) => g.getImageData(0, y, width, n).data,
+      { dpi: TIFF_DPI, alpha: false }
+    )
+    saveImage(new Blob([tif], { type: 'image/tiff' }), 'arena3d_scene.tif')
+    return true
+  }
   out.toBlob((blob) => {
-    if (blob) {
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = 'arena3d_scene.png'
-      a.click()
-      URL.revokeObjectURL(url)
-    }
+    if (blob) saveImage(blob, 'arena3d_scene.png')
     renderer.dispose()
     renderer.forceContextLoss()
   }, 'image/png')
   return true
+}
+
+function saveImage(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
 }
 
 // Draw the currently visible label divs (#labelDiv, kept in sync by the

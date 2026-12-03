@@ -328,7 +328,7 @@ const HELP_HTML = `
       Friendly Mode</i>, and <i>Preview as</i> to check it.</li>
     <li>Labels: Edit → Nodes and Edit → Layers → <i>Show Labels</i>; the legend: View → Scene &amp; Camera →
       <i>Show Legend</i>.</li>
-    <li>Export: PNG at 4096 or 8192 px, SVG for a vector editor, GLB for 3D viewers and slides, <i>Rotation
+    <li>Export: PNG at 4096 or 8192 px, TIFF at 300 dpi for journals, SVG for a vector editor, GLB for 3D viewers and slides, <i>Rotation
       Video</i> for a talk.</li>
   </ol>
 
@@ -1788,7 +1788,8 @@ const HELP_HTML = `
   <h3>Image &amp; 3D</h3>
   <p>
     <i>PNG (current view)</i> saves what you see. <i>PNG</i> with a size renders the view at 2048–8192 px for
-    print; <i>SVG</i> is a vector drawing of the view for Illustrator or Inkscape; <i>3D model (GLB)</i> is the
+    print, and <i>TIFF</i> renders the same image as a 300 dpi TIFF (LZW-compressed) for journals that ask for
+    TIFF figures: at 300 dpi, 2048 px prints 17 cm wide, a full page width. <i>SVG</i> is a vector drawing of the view for Illustrator or Inkscape; <i>3D model (GLB)</i> is the
     scene for Blender, PowerPoint and journal 3D viewers; <i>Rotation Video</i> records one full turn as WebM for
     a talk.
   </p>
