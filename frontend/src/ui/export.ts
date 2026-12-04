@@ -2,7 +2,7 @@
 // network for Cytoscape (cyREST, CX2, .cyjs, SIF), GraphML, MuxViz and NORMA;
 // and the complete session. Moved out of the File panel.
 
-import { exportSceneImage } from '../actions/screen'
+import { exportSceneImage, finishLoader, startLoader } from '../actions/screen'
 import { exportSession } from '../actions/session'
 import {
   NORMA_DEFAULT_SERVER,
@@ -96,17 +96,18 @@ const EXPORT_HTML = `
     <summary>Image &amp; 3D</summary>
     <div class="d-flex flex-wrap align-items-center gap-2">
       <button id="export_scene_image" class="btn btn-primary btn-sm">PNG (current view)</button>
-      <select id="png_size" class="form-select form-select-sm" style="width:auto" aria-label="PNG size">
+      <select id="png_size" class="form-select form-select-sm" style="width:auto" aria-label="PNG and TIFF size">
         <option value="2048">2048 px</option>
         <option value="4096" selected>4096 px</option>
         <option value="8192">8192 px</option>
       </select>
       <button id="export_png_sized" class="btn btn-outline-primary btn-sm">PNG</button>
+      <button id="export_tiff" class="btn btn-outline-primary btn-sm" title="The same image as a 300 dpi TIFF, for journals that ask for TIFF figures">TIFF</button>
       <button id="export_svg" class="btn btn-outline-primary btn-sm">SVG</button>
       <button id="export_glb" class="btn btn-outline-primary btn-sm" title="3D scene for Blender, PowerPoint, journal 3D viewers">3D model (GLB)</button>
       <button id="export_video" class="btn btn-outline-primary btn-sm" title="Records one auto-rotation of the scene">Rotation Video (WebM)</button>
     </div>
-    <div class="form-text">Sized PNGs for print, SVG for a vector editor, GLB for 3D viewers and slides, one full turn as a video for talks.</div>
+    <div class="form-text">Sized PNGs for print, or TIFFs at 300 dpi for journals, SVG for a vector editor, GLB for 3D viewers and slides, one full turn as a video for talks.</div>
   </details>
 
   <details class="lp-section lp-more" id="exportCard_cytoscape">
@@ -329,16 +330,32 @@ export function initExportPanel(): void {
     },
     'Image exported.'
   )
+  const imageSize = () =>
+    Number((document.getElementById('png_size') as HTMLSelectElement).value)
   run(
     'export_png_sized',
     () => {
-      const size = Number(
-        (document.getElementById('png_size') as HTMLSelectElement).value
-      )
-      if (!exportSceneImage(size))
+      if (!exportSceneImage(imageSize()))
         throw new ExportError('Nothing to export — load a network first.')
     },
     'Image exported.'
+  )
+  run(
+    'export_tiff',
+    async () => {
+      // encoding holds the page for a second or two at 8192 px: let the
+      // loader show first
+      status('Writing the TIFF…')
+      startLoader()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      try {
+        if (!exportSceneImage(imageSize(), 'tiff'))
+          throw new ExportError('Nothing to export — load a network first.')
+      } finally {
+        finishLoader()
+      }
+    },
+    'TIFF exported (300 dpi).'
   )
   run(
     'export_svg',
@@ -636,7 +653,13 @@ export function initExportPanel(): void {
     const points = pick('umapxPoints') as UmapPoints
     const colour = pick('umapxColour') as UmapColour
     status('Computing the UMAP view on the server…')
-    const positions = await umapEmbedding(choice, points)
+    startLoader()
+    let positions: Awaited<ReturnType<typeof umapEmbedding>>
+    try {
+      positions = await umapEmbedding(choice, points)
+    } finally {
+      finishLoader()
+    }
     const pts = umapPoints(positions, colour, points)
     return { pts, colour, title: `Arena3D ${umapTitle(choice)}` }
   }

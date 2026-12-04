@@ -121,3 +121,46 @@ test('exports download and GraphML/CX2 round-trip', async ({ page }) => {
   ])
   expect(dl.suggestedFilename()).toBe('arena3d_rotation.webm')
 })
+
+test('TIFF export: the sized view as a 300 dpi TIFF', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.goto('/')
+  await page.waitForFunction(
+    () => '__arena' in (window as unknown as Record<string, unknown>)
+  )
+  await upload(page, FIGURE_2A)
+  await page
+    .getByRole('tab', { name: 'Export', includeHidden: true, exact: true })
+    .dispatchEvent('click')
+  await page.locator('#exportCard_image').evaluate((d) => {
+    ;(d as HTMLDetailsElement).open = true
+  })
+  await page.locator('#png_size').selectOption('2048')
+
+  const file = await exportFile(page, '#export_tiff')
+  expect(file).toMatch(/arena3d_scene\.tif$/)
+  await expect(page.locator('#export_status')).toHaveText(
+    'TIFF exported (300 dpi).'
+  )
+  const tif = await readFile(file)
+  expect([...tif.subarray(0, 4)]).toEqual([0x49, 0x49, 0x2a, 0x00]) // II*\0
+  // the first value of each tag in the one IFD (an offset for a RATIONAL)
+  const ifd = tif.readUInt32LE(4)
+  const tags = new Map<number, number>()
+  for (let i = 0; i < tif.readUInt16LE(ifd); i++) {
+    const e = ifd + 2 + 12 * i
+    const short = tif.readUInt16LE(e + 2) === 3
+    tags.set(
+      tif.readUInt16LE(e),
+      short ? tif.readUInt16LE(e + 8) : tif.readUInt32LE(e + 8)
+    )
+  }
+  expect(Math.max(tags.get(256)!, tags.get(257)!)).toBe(2048) // long edge
+  expect(tags.get(259)).toBe(5) // LZW
+  expect(tags.get(277)).toBe(3) // RGB
+  for (const res of [282, 283]) {
+    const at = tags.get(res)!
+    expect(tif.readUInt32LE(at) / tif.readUInt32LE(at + 4)).toBe(300)
+  }
+  expect(tags.get(296)).toBe(2) // inch
+})

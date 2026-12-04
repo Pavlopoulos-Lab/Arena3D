@@ -85,14 +85,13 @@ Access the live app at: [https://www.arena3d.org](https://www.arena3d.org)
 ```bash
 git clone https://github.com/pavlopoulos-lab/arena3d.git
 cd Arena3D
-docker-compose up          # builds + runs backend (8000) and frontend (5173)
+docker compose up -d --build   # single production image (nginx + Uvicorn), http://localhost:8080
 ```
 
-For a single production image (nginx serving the built frontend + Uvicorn):
+For local development instead (separate backend + frontend containers with live-reload):
 
 ```bash
-docker build -t arena3d .
-docker run -p 8080:8080 arena3d   # http://localhost:8080
+docker compose -f docker-compose.dev.yml up   # builds + runs backend (8000) and frontend (5173)
 ```
 
 #### From Source
