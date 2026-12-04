@@ -5,7 +5,7 @@
 # to uvicorn — see Dockerfile and nginx/nginx.conf).
 #
 # Usage:
-#   docker compose -f single-image-deployment.yml up -d --build
+#   docker compose up -d --build
 #
 # Set ARENA_PUBLIC_URL below to this deployment's real public URL (used to
 # build absolute links returned by /api/external) before starting — defaults
