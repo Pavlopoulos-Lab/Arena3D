@@ -5,6 +5,13 @@ import path from 'node:path'
 // degree on a bundled example (faded in the scene, undoable, coloured by
 // change, restored, applied as a new network), a multiplex knockout of a
 // selected node, and the robustness curves of a targeted and a random attack.
+//
+// Split into two tests — knockout, then attack — so each gets its own clock
+// instead of one shared one: the attack run alone makes 10 real backend
+// /api/perturbation/attack calls (5 curves × 2 strategies), so it is run
+// against a freshly loaded network rather than depending on the knockout
+// test's state (runAttack() reads the stored network directly, which a
+// knockout preview never touches unless "Apply" is clicked).
 
 const FIGURE_2A = path.resolve('public/data/figure2A_data.tsv')
 
@@ -53,7 +60,10 @@ async function readDownload(page: Page, click: () => Promise<void>) {
   return { name: file.suggestedFilename(), text }
 }
 
-test('knockout and attack curves', async ({ page }) => {
+test('knockout: whole-network and multiplex', async ({ page }) => {
+  // Two knockouts, each with real backend compute and a run of UI/data-table
+  // assertions — comfortably over the 90s default on a loaded CI runner.
+  test.setTimeout(120_000)
   await page.goto('/')
   await page.waitForFunction(
     () => '__arena' in (window as unknown as Record<string, unknown>)
@@ -64,7 +74,6 @@ test('knockout and attack curves', async ({ page }) => {
   const before = await nodes(page)
 
   await tab(page, 'Perturbation')
-  const card = page.locator('#panel-perturbation')
   await expect(page.locator('#runKnockout')).toBeVisible()
 
   // ---- knock out the top 3 by degree in the whole network
@@ -179,6 +188,25 @@ test('knockout and attack curves', async ({ page }) => {
   await expect(status).toContainText(
     `Knocked out ${hub.count} nodes (${hub.name})`
   )
+})
+
+test('attack: targeted and random robustness curves', async ({ page }) => {
+  // One cancelled run (with an 8s deliberate delay) plus two full curve runs
+  // of 5 curves each (4 layers + the whole network, backend recompute per
+  // curve) — over the 90s default on a loaded CI runner, but with no
+  // knockout steps stacked in front of it.
+  test.setTimeout(150_000)
+  await page.goto('/')
+  await page.waitForFunction(
+    () => '__arena' in (window as unknown as Record<string, unknown>)
+  )
+  await tab(page, 'File')
+  await page.locator('#input_network_file').setInputFiles(FIGURE_2A)
+  await expect(page.locator('#file_status')).toContainText('Loaded network')
+
+  await tab(page, 'Perturbation')
+  const card = page.locator('#panel-perturbation')
+  await expect(page.locator('#runAttack')).toBeVisible()
 
   // ---- attack: by degree, recalculated; then random runs on the same chart
   await page.locator('#attackStrategy').selectOption('degree')
